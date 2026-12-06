@@ -37,6 +37,12 @@ one-command entry point `pisces_run.bat` / `pisces_run.sh`.
   GBM1 text bitmap matrix (data preparation only; all experiments run in the C++ engines).
 - `src/gbm/pangbank_to_gbm1.py` — converts a PanGBank pangenome HDF5 (flat layout, blosc2
   compression; requires `pip install hdf5plugin`) into the GBM1 text bitmap matrix.
+- `scripts/gen_pooled_gbm1.py` — pools several per-species GBM1 matrices into one
+  multi-species genome-by-family bitmap (families namespaced per species as
+  `prefix|family` to avoid collisions). Data preparation only.
+- `scripts/filter_cross_species_gbm1.py` — from a pooled multi-species GBM1 matrix,
+  keeps only families present in >=2 species (per-species column ranges are passed
+  on the command line). Data preparation only.
 - `src/gbm/annotate_vfdb.py` — maps gene families to VFDB virulence factors (k-mer Jaccard).
 - `src/gbm/*.bat` — MSVC Release build scripts (`/O2 /arch:AVX2 /DNDEBUG`); GPU builds:
   `build_router.bat` (single-arch sm_86) and `build_fatbin.bat` (fat binary sm_86/89/90/120
@@ -66,6 +72,22 @@ source pangenome file are NOT redistributed here. To reproduce:
    id 11756): `https://pangbank-api.genoscope.cns.fr/pangenomes/11756/file`.
 2. Convert with `python src/gbm/h5_to_gbm1.py <pangenome.h5> <matrix.txt>`.
 3. Run the pipeline (`run_pipeline_real.bat` shows the exact steps and parameters).
+
+**Six-species panel (Fig. 3b).** The panel screens six PanGBank release-2.0.0
+pangenomes separately: K. pneumoniae (id 11756; 2,001 genomes x 54,590 families),
+E. coli (id 615; 2,006 x 58,774), M. tuberculosis (id 8874; 2,001 x 36,370),
+P. aeruginosa (id 1318; 2,002 x 57,960), S. aureus (id 1463; 2,002 x 15,203),
+and a second K. pneumoniae pangenome (id 774; 2,002 x 55,185; the external
+replication cohort of experiment E-E04). Download each pangenome via the API as
+above, convert each to GBM1 (`src/gbm/h5_to_gbm1.py`, or
+`src/gbm/pangbank_to_gbm1.py` for the blosc2 flat layout), then run the exact
+counting screen per species with `gbm_router.exe --count <species>_gbm1.txt
+<species>_pairs.tsv`. The pooled 12,014-genome matrix (12,014 genomes x 278,082
+families) can be rebuilt with `scripts/gen_pooled_gbm1.py pooled.txt
+kpn=kpn_gbm1.txt eco=eco_gbm1.txt mtb=mtb_gbm1.txt pau=pau_gbm1.txt sau=sau_gbm1.txt
+pang774=pang774_gbm1.txt`; on the 8-GB reference card a full pooled-matrix count
+exceeded single-card working memory, which is why the panel is reported as
+per-species screens.
 
 **Any other input.** The engines consume a GBM1 presence/absence bitmap, and GBM1 is
 the only PISCES-specific format in the pipeline. Any tool that can emit a feature x
