@@ -28,3 +28,10 @@ demo/out/
 src/gbm/slice_tmp/
 results/tb_ee02_N32768_cpu_ref.tsv
 results/tb_ee02_N32768_cpu_gpu_identical.tsv
+
+# Secrets & internal files (never publish)
+deploy_key
+deploy_key.pub
+known_hosts
+plans_snapshot/
+results/*backup*.txt
