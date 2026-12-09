@@ -43,6 +43,13 @@ one-command entry point `pisces_run.bat` / `pisces_run.sh`.
 - `scripts/filter_cross_species_gbm1.py` — from a pooled multi-species GBM1 matrix,
   keeps only families present in >=2 species (per-species column ranges are passed
   on the command line). Data preparation only.
+- `scripts/overnight_species_sweep.py` — scripted, resumable exact screen of every
+  species pangenome in a PanGBank collection: per species it downloads the pangenome
+  via the REST API, converts it to GBM1, runs `gbm_router.exe --count`, and appends a
+  row to a run log; completed species are skipped on restart. This is the script
+  behind the catalog-scale screen.
+- `scripts/probe_all_sizes.py` — clean GPU-idle re-measurement of per-species counting
+  wall-clock from a sweep run log (the core-set timing protocol).
 - `src/gbm/annotate_vfdb.py` — maps gene families to VFDB virulence factors (k-mer Jaccard).
 - `src/gbm/*.bat` — MSVC Release build scripts (`/O2 /arch:AVX2 /DNDEBUG`); GPU builds:
   `build_router.bat` (single-arch sm_86) and `build_fatbin.bat` (fat binary sm_86/89/90/120
@@ -73,16 +80,28 @@ source pangenome file are NOT redistributed here. To reproduce:
 2. Convert with `python src/gbm/h5_to_gbm1.py <pangenome.h5> <matrix.txt>`.
 3. Run the pipeline (`run_pipeline_real.bat` shows the exact steps and parameters).
 
-**Six-species panel (Fig. 3b).** The panel screens six PanGBank release-2.0.0
-pangenomes separately: K. pneumoniae (id 11756; 2,001 genomes x 54,590 families),
+**Catalog-scale screen (Fig. 3b).** Fig. 3b reports clean GPU-idle counting
+wall-clock for an 80-species core set (76,239 genomes, 1.81M gene families;
+median 5.0 s per species, range 0.43–35.9 s) drawn from a complete exact screen
+of all 2,044 GTDB_refseq 2.0.0 species pangenomes in the PanGBank resource —
+219,611 genomes and 19.8M gene families in total, 4.04 billion candidate pairs
+emitted from 151 billion tested in about one hour of GPU counting on one
+workstation. To reproduce the sweep, run `python scripts/overnight_species_sweep.py`
+(it walks every pangenome of the collection: download via the API above, convert
+with `src/gbm/h5_to_gbm1.py` or `src/gbm/pangbank_to_gbm1.py` for the blosc2 flat
+layout, then `gbm_router.exe --count <species>_gbm1.txt <species>_pairs.tsv`); the
+per-species run log and the core-80 re-timed table are published under `results/`
+(`species_sweep_log.csv`, `species_retime_core80.csv`). Clean per-species timing is
+re-measured with `python scripts/probe_all_sizes.py` on an otherwise idle GPU.
+
+**Six-pathogen panel.** Six release-2.0.0 pangenomes are also screened separately:
+K. pneumoniae (id 11756; 2,001 genomes x 54,590 families),
 E. coli (id 615; 2,006 x 58,774), M. tuberculosis (id 8874; 2,001 x 36,370),
 P. aeruginosa (id 1318; 2,002 x 57,960), S. aureus (id 1463; 2,002 x 15,203),
 and a second K. pneumoniae pangenome (id 774; 2,002 x 55,185; the external
 replication cohort of experiment E-E04). Download each pangenome via the API as
-above, convert each to GBM1 (`src/gbm/h5_to_gbm1.py`, or
-`src/gbm/pangbank_to_gbm1.py` for the blosc2 flat layout), then run the exact
-counting screen per species with `gbm_router.exe --count <species>_gbm1.txt
-<species>_pairs.tsv`. The pooled 12,014-genome matrix (12,014 genomes x 278,082
+above and convert each to GBM1, then run the exact counting screen per species.
+The pooled 12,014-genome matrix (12,014 genomes x 278,082
 families) can be rebuilt with `scripts/gen_pooled_gbm1.py pooled.txt
 kpn=kpn_gbm1.txt eco=eco_gbm1.txt mtb=mtb_gbm1.txt pau=pau_gbm1.txt sau=sau_gbm1.txt
 pang774=pang774_gbm1.txt`; on the 8-GB reference card a full pooled-matrix count

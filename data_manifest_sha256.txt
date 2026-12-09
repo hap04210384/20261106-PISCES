@@ -8,3 +8,5 @@ kpn_planted1000.txt	109628880	85ddffd86feed1197021f6d0fd1c98ccc810926c1f4936ac8e
 kpn_planted1000_truth.tsv	42350	38682dd8f347b026033fde3e23de52cea5de2629d15d4fd87cdd055632b80686	PanGBank K. pneumoniae pangenome (public download, see README)
 kpn_planted1000_cand.tsv	1837971136	9f57ce3dc75196650f2d35314b51128e8ee90f0281ee627cec0ee6ee6aeb73cd	PanGBank K. pneumoniae pangenome (public download, see README)
 kpn_pairs.tsv	1052522330	acd3caca1eb8d122dbd0c7a94bbf1fc55f5582d90631d96e747bfcf2cab79b41	PanGBank K. pneumoniae pangenome (public download, see README)
+results/species_sweep_log.csv	181381	40b37451cf527aed56a4a8dd5b1481acc56bfcc7428bedd60ee20b41578e8fe5	PanGBank GTDB_refseq 2.0.0 full collection (2,044 pangenomes; public downloads, see README)
+results/species_retime_core80.csv	6824	7f01bd5938fc8d1ff7da53638c57e1e9483339214ef060006f3b50ccdfd695e4	PanGBank GTDB_refseq 2.0.0 full collection (core-80 idle-GPU re-timing; see README)
