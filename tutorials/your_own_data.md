@@ -39,6 +39,22 @@ Accepted inputs (auto-detected; force with `--style`, see
 - any **CSV/TSV matrix** (features x genomes, 0/1 cells)
 - a **two-column long list** (`feature,genome` per line)
 
+## 60-second sanity check with any CSV/TSV
+
+No pangenome tooling is needed to try the pipeline: any small 0/1 matrix
+(features x samples) works as-is. With the engines built (README, Quick start):
+
+```
+# tiny example table: first column feature names, header row sample names
+pisces_run.bat my_table.csv my_run        # Windows
+./pisces_run.sh my_table.csv my_run       # Linux / macOS
+```
+
+Expected console trace: `style=matrix`, then `N=<samples> M=<features>`,
+`COUNT-DONE ... emitted=...`, and a final `PISCES pipeline done` with
+`my_run/candidates.tsv`. On a 40-sample table the whole chain finishes in
+well under a second.
+
 ## Worked example: roary output to candidate pairs
 
 ```
