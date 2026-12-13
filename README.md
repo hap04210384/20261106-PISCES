@@ -11,6 +11,29 @@ multiplicity-controlled pairwise associations — see
 [Using PISCES on your own data](tutorials/your_own_data.md) and the
 one-command entry point `pisces_run.bat` / `pisces_run.sh`.
 
+## Run the demo first (about a minute, no downloads, no GPU)
+
+The fastest way to see the pipeline work end to end is the bundled synthetic demo
+(2,000 genomes x 600 families, 18 planted interactions with known ground truth).
+Build the two CPU engines, then run one command:
+
+```
+# 1. build (Release; MSVC on Windows, g++ elsewhere — one command either way)
+src\gbm\build_dist.bat                              # Windows (MSVC, produces dist\cpu-windows-x64\)
+g++ -O3 -mavx2 -DNDEBUG -std=c++17 -o src/gbm/gbm_count src/gbm/gbm_count.cpp   # Linux/macOS
+g++ -O3 -mavx2 -DNDEBUG -std=c++17 -o src/gbm/gbm_stats src/gbm/gbm_stats.cpp
+
+# 2. run
+demo\run_demo.bat        # Windows
+bash demo/run_demo.sh    # Linux / macOS
+```
+
+It exact-counts all pairs, applies the deviation screen, runs the Fisher layer and
+checks the calls against the planted truth, printing `DEMO PASS` in about a second.
+What to look for, and the reference output your run should reproduce byte-for-byte:
+[demo/README.md](demo/README.md). To screen your own table instead, see
+[Using PISCES on your own data](#using-pisces-on-your-own-data) below.
+
 ## Contents
 
 - `src/gbm/gbm_count.cpp` — all-pairs exact co-occurrence counting (AVX2, Release).
