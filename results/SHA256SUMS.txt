@@ -1,0 +1,3 @@
+
+results/species_audit_rerun_20261212.csv	16804	3e7186069ccb9148f3b3c6e23d792ca32244cc497775d10de708444891c60ee0	audit rerun of the core-80 set (determinism + phase timings; driver script included)
+results/verify_audit_rerun_20261212.md	1427	41ba246cd21715fbc9eb729ff2212d10b7e4ba41e58d9b0578d917b8f13f585e	audit comparison report (same rerun)
