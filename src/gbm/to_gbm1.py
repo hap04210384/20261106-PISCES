@@ -169,6 +169,16 @@ def main():
         elif a == '--label-col':
             label_col = int(sys.argv[i + 2])
     inp, out = args[0], args[1]
+    # GBM1 passthrough: a ready-made bitmap (e.g. the bundled demo matrix) is
+    # accepted unchanged, so the one-command pipeline also works on it.
+    with open(inp, 'r', encoding='utf-8-sig') as fi:
+        first = fi.readline().strip()
+    if first.split()[0:1] == ['GBM1']:
+        import shutil
+        shutil.copyfile(inp, out)
+        print('style=gbm1 (already a bitmap; passed through unchanged)')
+        print('WROTE', out)
+        return
     if style == 'auto':
         style = detect_style(inp)
     print(f'style={style}')

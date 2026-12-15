@@ -38,6 +38,8 @@ Accepted inputs (auto-detected; force with `--style`, see
   `pangbank_to_gbm1.py`)
 - any **CSV/TSV matrix** (features x genomes, 0/1 cells)
 - a **two-column long list** (`feature,genome` per line)
+- a ready-made **GBM1 bitmap** (e.g. the bundled `data/demo/demo_matrix.txt`),
+  passed through unchanged
 
 ## 60-second sanity check with any CSV/TSV
 
