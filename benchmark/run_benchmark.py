@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Quick PISCES CPU benchmark; all measured computation runs in the C++ engine.
+"""Quick PISCES CPU benchmark with an optional GPU-router comparison.
 
 Usage: python benchmark/run_benchmark.py [exe-dir] [--repeats 5]
-No third-party packages, downloads, GPU, or persistent input data are required.
+                                      [--gpu-exe path/to/gbm_router]
+All measured computation runs in C++/CUDA. No third-party packages, downloads,
+or persistent input data are required. GPU testing is opt-in.
 """
 import argparse
 import csv
@@ -25,7 +27,8 @@ CASES = (
     ("more_samples", 8000, 2000, 22),
     ("more_features", 2000, 8000, 33),
 )
-DONE = re.compile(r"COUNT-DONE pairs=(\d+) emitted=(\d+)")
+CPU_DONE = re.compile(r"COUNT-DONE pairs=(\d+) emitted=(\d+)")
+GPU_DONE = re.compile(r"ROUTE-DONE.*?emitted=(\d+).*?total=([0-9.]+)s")
 
 
 def executable(exe_dir, stem):
@@ -124,10 +127,68 @@ def write_tsv(path, fieldnames, rows):
         writer.writerows(rows)
 
 
+def run_route(route, engine, case, samples, features, matrix, repeats, work, reference=None):
+    hashes = set()
+    case_rows = []
+    expected_pairs = features * (features - 1) // 2
+    for repeat in range(1, repeats + 1):
+        pairs_file = work / f"{case}.{route}.pairs.{repeat}.tsv"
+        if route == "cpu_avx2":
+            command = [engine, "--count", matrix, pairs_file, "3", "screen"]
+        else:
+            command = [engine, "--count", matrix, pairs_file]
+        code, seconds, peak_mb, output = measure(
+            command, work / f"{case}.{route}.run.{repeat}.log",
+        )
+        if route == "cpu_avx2":
+            match = CPU_DONE.search(output)
+            pairs, emitted = map(int, match.groups()) if match else (None, None)
+        else:
+            match = GPU_DONE.search(output)
+            pairs, emitted = (expected_pairs, int(match.group(1))) if match else (None, None)
+        if code or not match or pairs != expected_pairs:
+            raise RuntimeError(f"{case} {route} repeat {repeat} failed:\n{output}")
+        digest = sha256(pairs_file)
+        hashes.add(digest)
+        case_rows.append((seconds, peak_mb, pairs, emitted, digest))
+        print(f"  {case:14s} {route:10s} run {repeat}/{repeats}: {seconds:.4f} s")
+
+    if len(hashes) != 1:
+        raise RuntimeError(f"{case} {route}: repeated runs produced different output hashes")
+    digest = next(iter(hashes))
+    if reference is not None:
+        if digest != reference["output_sha256"] or case_rows[0][3] != reference["emitted_pairs"]:
+            raise RuntimeError(f"{case} {route}: GPU output is not byte-identical to the CPU reference")
+
+    times = [row[0] for row in case_rows]
+    peaks = [row[1] for row in case_rows if row[1] is not None]
+    median = statistics.median(times)
+    raw_rows = [{
+        "case": case, "route": route, "samples": samples, "features": features,
+        "candidate_pairs": row[2], "repeat": repeat,
+        "wall_seconds": f"{row[0]:.6f}",
+        "peak_rss_mb": "" if row[1] is None else f"{row[1]:.3f}",
+        "emitted_pairs": row[3], "output_sha256": row[4],
+    } for repeat, row in enumerate(case_rows, 1)]
+    summary = {
+        "case": case, "route": route, "samples": samples, "features": features,
+        "candidate_pairs": expected_pairs, "repeats": repeats,
+        "median_seconds": f"{median:.6f}", "min_seconds": f"{min(times):.6f}",
+        "max_seconds": f"{max(times):.6f}",
+        "median_mpair_per_second": f"{expected_pairs / median / 1e6:.3f}",
+        "peak_rss_mb": "" if not peaks else f"{max(peaks):.3f}",
+        "emitted_pairs": case_rows[0][3], "output_sha256": digest,
+        "speedup_vs_cpu": "1.000" if route == "cpu_avx2" else "",
+        "correctness": "PASS", "determinism": "PASS",
+    }
+    return raw_rows, summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe_dir", nargs="?", type=Path, default=default_exe_dir())
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--gpu-exe", type=Path, help="optional gbm_router executable")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent / "out")
     args = parser.parse_args()
     if args.repeats < 1:
@@ -137,11 +198,15 @@ def main():
     count = executable(exe_dir, "gbm_count")
     if not count.is_file():
         raise SystemExit(f"ERROR: missing {count}; build the Release engines first (see README).")
+    gpu = args.gpu_exe.resolve() if args.gpu_exe else None
+    if gpu and not gpu.is_file():
+        raise SystemExit(f"ERROR: missing GPU engine {gpu}; build gbm_router first (see README).")
     out_dir = args.output.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     raw_rows, summary_rows = [], []
 
-    print(f"PISCES quick benchmark | engine: {count} | repeats: {args.repeats}")
+    print(f"PISCES quick benchmark | CPU: {count} | repeats: {args.repeats}")
+    print(f"GPU: {gpu if gpu else 'SKIP (optional; use --gpu-exe to enable)'}")
     with tempfile.TemporaryDirectory(prefix="work_", dir=out_dir) as temporary:
         work = Path(temporary)
         for case, samples, features, seed in CASES:
@@ -158,56 +223,30 @@ def main():
                 [str(count), "--gen", str(samples), str(features), str(seed), str(matrix)],
                 check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
-            hashes = set()
-            case_rows = []
-            for repeat in range(1, args.repeats + 1):
-                pairs_file = work / f"{case}.pairs.{repeat}.tsv"
-                code, seconds, peak_mb, output = measure(
-                    [count, "--count", matrix, pairs_file, "3", "screen"],
-                    work / f"{case}.run.{repeat}.log",
+            cpu_raw, cpu_summary = run_route(
+                "cpu_avx2", count, case, samples, features, matrix, args.repeats, work,
+            )
+            raw_rows.extend(cpu_raw)
+            summary_rows.append(cpu_summary)
+            if gpu:
+                gpu_raw, gpu_summary = run_route(
+                    "gpu_router", gpu, case, samples, features, matrix, args.repeats, work,
+                    reference=cpu_summary,
                 )
-                match = DONE.search(output)
-                if code or not match:
-                    raise RuntimeError(f"{case} repeat {repeat} failed:\n{output}")
-                pairs, emitted = map(int, match.groups())
-                digest = sha256(pairs_file)
-                hashes.add(digest)
-                row = {
-                    "case": case, "samples": samples, "features": features,
-                    "candidate_pairs": pairs, "repeat": repeat,
-                    "wall_seconds": f"{seconds:.6f}",
-                    "peak_rss_mb": "" if peak_mb is None else f"{peak_mb:.3f}",
-                    "emitted_pairs": emitted, "output_sha256": digest,
-                }
-                raw_rows.append(row)
-                case_rows.append((seconds, peak_mb, pairs, emitted))
-                print(f"  {case:14s} run {repeat}/{args.repeats}: {seconds:.4f} s")
-            if len(hashes) != 1:
-                raise RuntimeError(f"{case}: repeated runs produced different output hashes")
-
-            times = [row[0] for row in case_rows]
-            peaks = [row[1] for row in case_rows if row[1] is not None]
-            pairs = case_rows[0][2]
-            median = statistics.median(times)
-            summary_rows.append({
-                "case": case, "samples": samples, "features": features,
-                "candidate_pairs": pairs, "repeats": args.repeats,
-                "median_seconds": f"{median:.6f}", "min_seconds": f"{min(times):.6f}",
-                "max_seconds": f"{max(times):.6f}",
-                "median_mpair_per_second": f"{pairs / median / 1e6:.3f}",
-                "peak_rss_mb": "" if not peaks else f"{max(peaks):.3f}",
-                "emitted_pairs": case_rows[0][3], "output_sha256": next(iter(hashes)),
-                "correctness": "PASS", "determinism": "PASS",
-            })
+                gpu_summary["speedup_vs_cpu"] = (
+                    f"{float(cpu_summary['median_seconds']) / float(gpu_summary['median_seconds']):.3f}"
+                )
+                raw_rows.extend(gpu_raw)
+                summary_rows.append(gpu_summary)
 
     raw_fields = (
-        "case", "samples", "features", "candidate_pairs", "repeat", "wall_seconds",
+        "case", "route", "samples", "features", "candidate_pairs", "repeat", "wall_seconds",
         "peak_rss_mb", "emitted_pairs", "output_sha256",
     )
     summary_fields = (
-        "case", "samples", "features", "candidate_pairs", "repeats", "median_seconds",
+        "case", "route", "samples", "features", "candidate_pairs", "repeats", "median_seconds",
         "min_seconds", "max_seconds", "median_mpair_per_second", "peak_rss_mb",
-        "emitted_pairs", "output_sha256", "correctness", "determinism",
+        "emitted_pairs", "output_sha256", "speedup_vs_cpu", "correctness", "determinism",
     )
     write_tsv(out_dir / "runs.tsv", raw_fields, raw_rows)
     write_tsv(out_dir / "summary.tsv", summary_fields, summary_rows)
@@ -217,7 +256,9 @@ def main():
         "cpu": os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor(),
         "logical_cpu_count": os.cpu_count(),
         "python_harness": platform.python_version(),
-        "engine": "gbm_count (C++ Release; AVX2)",
+        "cpu_engine": "gbm_count (C++ Release; AVX2)",
+        "gpu_engine": "gbm_router (CUDA)" if gpu else None,
+        "gpu_status": "tested" if gpu else "SKIP",
         "mode": "exact all-pairs count + hypergeometric screen; minc=3",
         "repeats": args.repeats,
     }
@@ -225,11 +266,11 @@ def main():
         json.dumps(environment, indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
     )
 
-    print("\ncase            samples features  median_s  Mpair/s  correctness determinism")
+    print("\ncase            route       samples features  median_s  Mpair/s speedup correctness determinism")
     for row in summary_rows:
-        print(f"{row['case']:15s} {row['samples']:7d} {row['features']:8d} "
+        print(f"{row['case']:15s} {row['route']:11s} {row['samples']:7d} {row['features']:8d} "
               f"{float(row['median_seconds']):9.4f} {float(row['median_mpair_per_second']):8.2f} "
-              f"{row['correctness']:>11s} {row['determinism']:>12s}")
+              f"{row['speedup_vs_cpu']:>7s} {row['correctness']:>11s} {row['determinism']:>12s}")
     print(f"\nBENCHMARK PASS\nRaw runs: {out_dir / 'runs.tsv'}\nSummary:  {out_dir / 'summary.tsv'}")
 
 
