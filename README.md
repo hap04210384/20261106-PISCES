@@ -13,6 +13,10 @@ one-command entry point `pisces_run.bat` / `pisces_run.sh`.
 
 ## Run the demo first (about a minute, no downloads, no GPU)
 
+Requirements: Python 3, an AVX2-capable CPU, and MSVC C++ on Windows or g++ on
+Linux/macOS. Windows build scripts automatically locate the installed MSVC toolset;
+CUDA is needed only for the optional GPU engines.
+
 The fastest way to see the pipeline work end to end is the bundled synthetic demo
 (2,000 genomes x 600 families, 18 planted interactions with known ground truth).
 Build the two CPU engines, then run one command:
