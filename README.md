@@ -34,6 +34,16 @@ What to look for, and the reference output your run should reproduce byte-for-by
 [demo/README.md](demo/README.md). To screen your own table instead, see
 [Using PISCES on your own data](#using-pisces-on-your-own-data) below.
 
+## Quick benchmark (CPU, no downloads)
+
+After building `gbm_count`, run `benchmark\run_benchmark.bat` on Windows or
+`bash benchmark/run_benchmark.sh` on Linux/macOS. This complements the demo with
+three scaling cases, five repeated timings per case, peak-memory measurement, and
+C++ scalar-vs-AVX2 correctness checks. It writes raw runs, a summary, and machine
+information to `benchmark/out/`; generated data are temporary. See
+[benchmark/README.md](benchmark/README.md). `BENCHMARK PASS` checks correctness
+and determinism, not a hardware-independent speed target.
+
 ## Contents
 
 - `src/gbm/gbm_count.cpp` — all-pairs exact co-occurrence counting (AVX2, Release).

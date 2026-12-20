@@ -23,6 +23,7 @@ dist/
 envs/pyseer-1.3.11/
 envs/pyseer-src.tar.gz
 demo/out/
+benchmark/out/
 
 # Large regenerated intermediates (kept locally, not in repo)
 src/gbm/slice_tmp/
