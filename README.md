@@ -1,4 +1,6 @@
-# PISCES — Population-scale Interaction Screening with Exact Statistics
+# PISCES
+
+Exact population-scale interaction discovery as a native matrix workload.
 
 Gene Bitmap Mining (GBM) reproducibility code: exact pair-level co-occurrence mining
 on genome x gene-family presence/absence bitmaps. GBM is the counting engine of the
